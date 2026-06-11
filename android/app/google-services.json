@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1020993244747",
+    "project_id": "agrikonek-calinan",
+    "storage_bucket": "agrikonek-calinan.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1020993244747:android:b6d8b09ab7970e284947ce",
+        "android_client_info": {
+          "package_name": "com.agrikonek.agrikonek_calinan"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAp8wvirRBigOzA74reoNLrDgNfw8sgONI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
