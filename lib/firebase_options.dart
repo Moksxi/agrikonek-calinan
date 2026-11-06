@@ -53,10 +53,10 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyAp8wvirRBigOzA74reoNLrDgNfw8sgONI',
-    appId: '1:1020993244747:android:b6d8b09ab7970e284947ce',
-    messagingSenderId: '1020993244747',
-    projectId: 'agrikonek-calinan',
-    storageBucket: 'agrikonek-calinan.firebasestorage.app',
+    apiKey: 'AIzaSyCltyeTy-ZQj20SvorzNuiQ6w9cKE983a0',
+    appId: '1:445763607262:android:36bae70588c19fda65404f',
+    messagingSenderId: '445763607262',
+    projectId: 'kalinan-app',
+    storageBucket: 'kalinan-app.firebasestorage.app',
   );
 }

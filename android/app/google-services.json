@@ -1,13 +1,13 @@
 {
   "project_info": {
-    "project_number": "1020993244747",
-    "project_id": "agrikonek-calinan",
-    "storage_bucket": "agrikonek-calinan.firebasestorage.app"
+    "project_number": "445763607262",
+    "project_id": "kalinan-app",
+    "storage_bucket": "kalinan-app.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:1020993244747:android:b6d8b09ab7970e284947ce",
+        "mobilesdk_app_id": "1:445763607262:android:36bae70588c19fda65404f",
         "android_client_info": {
           "package_name": "com.agrikonek.agrikonek_calinan"
         }
@@ -15,7 +15,26 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyAp8wvirRBigOzA74reoNLrDgNfw8sgONI"
+          "current_key": "AIzaSyCltyeTy-ZQj20SvorzNuiQ6w9cKE983a0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:445763607262:android:5ed3b843865eac6265404f",
+        "android_client_info": {
+          "package_name": "kalinan.app.addu"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCltyeTy-ZQj20SvorzNuiQ6w9cKE983a0"
         }
       ],
       "services": {
