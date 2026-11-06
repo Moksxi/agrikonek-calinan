@@ -30,7 +30,6 @@ const {
   arrayUnion,
   Timestamp,
   writeBatch,
-  limit,
 } = require("firebase/firestore");
 
 let env;
@@ -493,6 +492,10 @@ describe("profile claiming by phone (paper 3.5.4)", () => {
   const PHONE = "+639171112222";
   const PREP = "prep1";
   const FARMER = "phoneUser1";
+  const CONTACT = {
+    phone: PHONE, email: "carla@agrikonek.test", farmLocation: null,
+    farmSizeNote: null, deviceType: "Android", dataPlan: null,
+  };
   const phoneDb = (uid, phone) =>
     env.authenticatedContext(uid, {phone_number: phone}).firestore();
 
@@ -501,42 +504,57 @@ describe("profile claiming by phone (paper 3.5.4)", () => {
       const d = ctx.firestore();
       await setDoc(doc(d, "profiles", PREP), {
         fullName: "Carla", barangay: "Wangan", roles: {seller: true, admin: false},
-        phone: PHONE, verificationLevel: 1, consentGiven: true,
+        verificationLevel: 1, consentGiven: true,
         hidden: true, hiddenAt: Timestamp.now(), createdAt: Timestamp.now(),
       });
+      await setDoc(doc(d, "profiles", PREP, "private", "contact"), CONTACT);
+      await setDoc(doc(d, "claimKeys", PHONE), {profileIds: [PREP]});
       await setDoc(doc(d, "hiddenProfiles", PREP), {hiddenAt: Timestamp.now(), hiddenBy: ADMIN});
     });
   });
 
-  async function claimBatch(db, uid, change = {}) {
+  // The same batch as ProfileRepository.claimProfile.
+  async function claimBatch(db, uid, change = {}, contactChange = {}) {
     const snap = await getDoc(doc(db, "profiles", PREP));
+    const contact = await getDoc(doc(db, "profiles", PREP, "private", "contact"));
     const batch = writeBatch(db);
     batch.set(doc(db, "profiles", uid),
       {...snap.data(), ...change, claimedFrom: PREP, claimedAt: serverTimestamp()});
     batch.update(doc(db, "profiles", PREP), {claimedBy: uid, claimedAt: serverTimestamp()});
+    batch.set(doc(db, "profiles", uid, "private", "contact"), {...contact.data(), ...contactChange});
     batch.set(doc(db, "hiddenProfiles", uid), {hiddenAt: serverTimestamp(), hiddenBy: uid});
     return batch.commit();
   }
 
   it("the verified phone owner can find their hidden prepared profile", async () => {
     const db = phoneDb(FARMER, PHONE);
-    await assertSucceeds(getDocs(query(collection(db, "profiles"),
-      where("phone", "==", PHONE), limit(10))));
+    await assertSucceeds(getDoc(doc(db, "claimKeys", PHONE)));
     await assertSucceeds(getDoc(doc(db, "profiles", PREP)));
+    await assertSucceeds(getDoc(doc(db, "profiles", PREP, "private", "contact")));
   });
 
-  it("someone with another number cannot read it", async () => {
-    await assertFails(getDoc(doc(phoneDb("x1", "+639990000000"), "profiles", PREP)));
+  it("someone with another number cannot read it or its claim key", async () => {
+    const stranger = phoneDb("x1", "+639990000000");
+    await assertFails(getDoc(doc(stranger, "profiles", PREP)));
+    await assertFails(getDoc(doc(stranger, "claimKeys", PHONE)));
+    await assertFails(getDoc(doc(stranger, "profiles", PREP, "private", "contact")));
     await assertFails(getDoc(doc(db(OTHER), "profiles", PREP)));
+  });
+
+  it("claim keys cannot be listed or written by farmers", async () => {
+    await assertFails(getDocs(collection(phoneDb(FARMER, PHONE), "claimKeys")));
+    await assertFails(setDoc(doc(phoneDb(FARMER, PHONE), "claimKeys", "+639990000000"),
+      {profileIds: [PREP]}));
   });
 
   it("the verified phone owner can claim it", async () => {
     await assertSucceeds(claimBatch(phoneDb(FARMER, PHONE), FARMER));
   });
 
-  it("a claim cannot change the prepared details", async () => {
+  it("a claim cannot change the prepared details or the private record", async () => {
     await assertFails(claimBatch(phoneDb(FARMER, PHONE), FARMER, {verificationLevel: 2}));
     await assertFails(claimBatch(phoneDb(FARMER, PHONE), FARMER, {roles: {seller: true, admin: true}}));
+    await assertFails(claimBatch(phoneDb(FARMER, PHONE), FARMER, {}, {email: "me@x.test"}));
   });
 
   it("the copy and the claimed mark must be written together", async () => {
@@ -557,10 +575,97 @@ describe("profile claiming by phone (paper 3.5.4)", () => {
     await assertFails(claimBatch(db(OTHER), OTHER));
   });
 
-  it("owners cannot change their phone, cooperative or claim fields", async () => {
-    await assertFails(updateDoc(doc(db(BUYER), "profiles", BUYER), {phone: PHONE}));
+  it("owners cannot change their cooperative or claim fields", async () => {
     await assertFails(updateDoc(doc(db(BUYER), "profiles", BUYER), {cooperativeId: "coop1"}));
     await assertFails(updateDoc(doc(db(BUYER), "profiles", BUYER), {claimedBy: "x"}));
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("private contact record (Table 3.6)", () => {
+  const PHONE = "+639181234567";
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "profiles", SELLER, "private", "contact"),
+        {phone: PHONE, email: "ana@agrikonek.test", farmLocation: null,
+          farmSizeNote: null, deviceType: null, dataPlan: null});
+    });
+  });
+
+  it("only the owner and researcher-admins can read it", async () => {
+    await assertSucceeds(getDoc(doc(db(SELLER), "profiles", SELLER, "private", "contact")));
+    await assertSucceeds(getDoc(doc(db(ADMIN), "profiles", SELLER, "private", "contact")));
+    await assertFails(getDoc(doc(db(BUYER), "profiles", SELLER, "private", "contact")));
+  });
+
+  it("the owner cannot change it; researcher-admins can", async () => {
+    await assertFails(updateDoc(doc(db(SELLER), "profiles", SELLER, "private", "contact"),
+      {phone: "+639990000000"}));
+    await assertSucceeds(updateDoc(doc(db(ADMIN), "profiles", SELLER, "private", "contact"),
+      {dataPlan: "Weekly promo"}));
+  });
+
+  it("private fields cannot be put back on the public profile", async () => {
+    await assertFails(updateDoc(doc(db(SELLER), "profiles", SELLER), {phone: PHONE}));
+    await assertFails(updateDoc(doc(db(SELLER), "profiles", SELLER),
+      {farmLocation: {latitude: 7.19, longitude: 125.45}}));
+    await assertFails(updateDoc(doc(db(SELLER), "profiles", SELLER),
+      {approxLocation: null}));
+  });
+
+  it("the owner can share only their own recorded number for calls and SMS (R13)", async () => {
+    await assertSucceeds(updateDoc(doc(db(SELLER), "profiles", SELLER), {publicPhone: PHONE}));
+    await assertSucceeds(updateDoc(doc(db(SELLER), "profiles", SELLER), {publicPhone: null}));
+    await assertFails(updateDoc(doc(db(SELLER), "profiles", SELLER),
+      {publicPhone: "+639990000000"}));
+    // BUYER has no private record, so nothing can be shared.
+    await assertFails(updateDoc(doc(db(BUYER), "profiles", BUYER), {publicPhone: PHONE}));
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("listing prices and bids (R5, R6)", () => {
+  const listing = (extra) => ({
+    ownerId: SELLER, ownerName: "Ana", ownerBarangay: "Wangan",
+    title: "Lanzones", category: "Fruits", description: "", unit: "kg",
+    price: 40, modes: ["sale"], photoUrls: [],
+    availableFrom: null, availableTo: null, status: "active",
+    createdAt: serverTimestamp(), ...extra,
+  });
+
+  it("a price range needs a higher high end", async () => {
+    await assertSucceeds(setDoc(doc(db(SELLER), "listings", "r1"), listing({priceMax: 60})));
+    await assertFails(setDoc(doc(db(SELLER), "listings", "r2"), listing({priceMax: 30})));
+    await assertFails(setDoc(doc(db(SELLER), "listings", "r3"),
+      listing({price: null, priceMax: 60})));
+  });
+
+  it("a listing can say the price varies", async () => {
+    await assertSucceeds(setDoc(doc(db(SELLER), "listings", "v1"),
+      listing({price: null, priceVaries: true})));
+  });
+
+  it("nobody can bid when the seller turned bids off", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), "listings", "lst1"), {acceptsBids: false});
+    });
+    await assertFails(setDoc(doc(db(BUYER), "offers", "noBid"), {
+      listingId: "lst1", listingTitle: "Durian", buyerId: BUYER, sellerId: SELLER,
+      amount: 95, currency: "PHP", message: null, status: "pending",
+      history: [entry(BUYER, "bid", 95)], createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it("bids are still allowed when the seller accepts them", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), "listings", "lst1"), {acceptsBids: true});
+    });
+    await assertSucceeds(setDoc(doc(db(BUYER), "offers", "okBid"), {
+      listingId: "lst1", listingTitle: "Durian", buyerId: BUYER, sellerId: SELLER,
+      amount: 95, currency: "PHP", message: null, status: "pending",
+      history: [entry(BUYER, "bid", 95)], createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    }));
   });
 });
 

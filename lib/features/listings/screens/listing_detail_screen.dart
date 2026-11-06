@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../models/barter_proposal.dart';
 import '../../../models/listing.dart';
@@ -75,8 +76,8 @@ class _ListingDetailBody extends ConsumerWidget {
     final theme = Theme.of(context);
     final viewerUid = ref.watch(authStateProvider).valueOrNull?.uid;
     final isOwner = viewerUid == listing.ownerId;
-    final forSale = listing.modes.contains(ListingMode.sale);
-    final forBarter = listing.modes.contains(ListingMode.barter);
+    final forSale = listing.forSale;
+    final forBarter = listing.forBarter;
 
     if (!isOwner && ref.watch(isProfileHiddenProvider(listing.ownerId))) {
       return Column(
@@ -134,7 +135,7 @@ class _ListingDetailBody extends ConsumerWidget {
               Text(
                 listingPriceLabel(listing, context.language),
                 style: theme.textTheme.headlineMedium?.copyWith(
-                  color: listing.price == null
+                  color: !listing.forSale
                       ? theme.colorScheme.tertiary
                       : theme.colorScheme.primary,
                 ),
@@ -154,6 +155,18 @@ class _ListingDetailBody extends ConsumerWidget {
                     backgroundColor: category.background,
                     side: BorderSide.none,
                   ),
+                  if (forSale && !listing.acceptsBids)
+                    Chip(
+                      avatar: Icon(Icons.sell_outlined,
+                          color: theme.colorScheme.onSecondaryContainer),
+                      label: Text(
+                          context.tr('Fixed price, no bids',
+                              'Pirmi nga presyo, walay bid'),
+                          style: TextStyle(
+                              color: theme.colorScheme.onSecondaryContainer)),
+                      backgroundColor: theme.colorScheme.secondaryContainer,
+                      side: BorderSide.none,
+                    ),
                   if (forBarter)
                     Chip(
                       avatar: Icon(Icons.swap_horiz,
@@ -202,17 +215,16 @@ class _ListingDetailBody extends ConsumerWidget {
               const SizedBox(height: 4),
               _FarmerCard(listing: listing),
               if (ref.watch(ownerProfileProvider(listing.ownerId)).valueOrNull
-                  case final owner? when owner.farmLocation != null) ...[
+                  case final owner? when owner.approxLocation != null) ...[
                 const SizedBox(height: 12),
-                ListingMapPreview(farm: owner.farmLocation!),
+                ListingMapPreview(farm: owner.approxLocation!),
               ],
               const SizedBox(height: 24),
               if (isOwner)
                 _OwnerActions(listing: listing)
               else if (ListingRepository.isOpenForFeed(
                   listing, DateTime.now()))
-                _BuyerActions(
-                    listing: listing, forSale: forSale, forBarter: forBarter),
+                _BuyerActions(listing: listing, forBarter: forBarter),
             ],
           ),
         ),
@@ -284,16 +296,20 @@ class _FarmerCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final distanceAsync =
         ref.watch(listingDistanceKmProvider(listing.ownerId));
-    final level = ref
-            .watch(ownerProfileProvider(listing.ownerId))
-            .valueOrNull
-            ?.verificationLevel ??
-        0;
+    final owner = ref.watch(ownerProfileProvider(listing.ownerId)).valueOrNull;
+    final level = owner?.verificationLevel ?? 0;
+    final phone = owner?.publicPhone;
+    final viewerUid = ref.watch(authStateProvider).valueOrNull?.uid;
+    final showContact =
+        phone != null && phone.isNotEmpty && viewerUid != listing.ownerId;
 
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+        Row(
           children: [
             CircleAvatar(
               radius: 28,
@@ -350,21 +366,55 @@ class _FarmerCard extends ConsumerWidget {
             ),
           ],
         ),
+        if (showContact) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _launch(context, Uri(scheme: 'tel', path: phone)),
+                  icon: const Icon(Icons.call_outlined),
+                  label: Text(context.tr('Call', 'Tawag')),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _launch(context, Uri(scheme: 'sms', path: phone)),
+                  icon: const Icon(Icons.sms_outlined),
+                  label: const Text('SMS'),
+                ),
+              ),
+            ],
+          ),
+        ],
+          ],
+        ),
       ),
     );
+  }
+
+  /// Opens the phone's dialer or messaging app (R13). Shown only when the
+  /// farmer chose to share the number in My profile.
+  static Future<void> _launch(BuildContext context, Uri uri) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final failed =
+        context.tr('Could not open the phone app.', 'Wala maablihi ang app sa tawag.');
+    try {
+      if (!await launchUrl(uri)) {
+        messenger.showSnackBar(SnackBar(content: Text(failed)));
+      }
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(failed)));
+    }
   }
 }
 
 /// Message, bid and barter entry points for anyone who is not the owner.
 class _BuyerActions extends ConsumerWidget {
-  const _BuyerActions({
-    required this.listing,
-    required this.forSale,
-    required this.forBarter,
-  });
+  const _BuyerActions({required this.listing, required this.forBarter});
 
   final Listing listing;
-  final bool forSale;
   final bool forBarter;
 
   @override
@@ -384,7 +434,7 @@ class _BuyerActions extends ConsumerWidget {
           icon: const Icon(Icons.chat_bubble_outline),
           label: Text(context.tr('Message', 'Mensahe')),
         ),
-        if (forSale) ...[
+        if (listing.biddable) ...[
           const SizedBox(height: 12),
           FilledButton.tonalIcon(
             onPressed: () => showPlaceBidSheet(context, listing),

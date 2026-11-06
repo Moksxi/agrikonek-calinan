@@ -24,6 +24,8 @@ dependencies:
   latlong2: ^0.9.1
   # Remembers the chosen app language on the phone.
   shared_preferences: ^2.3.0
+  # Call and SMS buttons on a listing, when the farmer shares a number (R13).
+  url_launcher: ^6.3.1
 
 dev_dependencies:
   flutter_test:

@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../models/profile.dart';
+import '../../../models/profile_contact.dart';
 import '../../../services/admin_account_service.dart';
 import '../../../models/cooperative.dart';
 import '../../../services/auth_service.dart';
@@ -39,6 +40,13 @@ final currentProfileProvider = StreamProvider<Profile?>((ref) {
   final user = ref.watch(authStateProvider).valueOrNull;
   if (user == null) return Stream.value(null);
   return ref.watch(profileRepositoryProvider).watchProfile(user.uid);
+});
+
+/// The signed-in user's private contact record (paper Table 3.6).
+final myContactProvider = StreamProvider<ProfileContact?>((ref) {
+  final user = ref.watch(authStateProvider).valueOrNull;
+  if (user == null) return Stream.value(null);
+  return ref.watch(profileRepositoryProvider).watchContact(user.uid);
 });
 
 /// Cooperatives for the researcher screens. Re-subscribes on every auth

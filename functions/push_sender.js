@@ -1,9 +1,7 @@
 // Sends the FCM push for one /notifications record (DFD process 6.0).
-// Shared by the Cloud Function (index.js) and the laptop test relay
-// (local_relay.js), so both run exactly the same logic.
-//
-// Dependencies are passed in, so this file can be unit-tested without
-// Firebase: deps = {db, messaging, serverTimestamp, log}.
+// Called by the Cloud Function in index.js. Dependencies are passed in,
+// so this file can be unit-tested without Firebase:
+// deps = {db, messaging, serverTimestamp, log}.
 
 "use strict";
 

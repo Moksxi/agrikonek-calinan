@@ -41,8 +41,8 @@ final chatControllerProvider =
     Provider<ChatController>((ref) => ChatController(ref));
 
 /// Opens threads and sends messages. Each sent message also writes a
-/// 'msg' notification, which the Cloud Function (or the laptop relay on
-/// Spark) turns into a phone push.
+/// 'msg' notification, which the sendPushOnNotification Cloud Function turns
+/// into a phone push.
 class ChatController {
   ChatController(this._ref);
 

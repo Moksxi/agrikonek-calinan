@@ -11,18 +11,12 @@ class Profile {
     required this.fullName,
     required this.roles,
     required this.barangay,
-    this.phone,
-    this.email,
     this.products = const [],
     this.barterWillingness = false,
     this.preferredTradeResources = const [],
-    this.farmLocation,
-    this.farmSizeNote,
-    this.deviceType,
-    this.dataPlan,
-    this.photoUrls = const [],
+    this.approxLocation,
+    this.publicPhone,
     this.consentGiven = false,
-    this.consentUrl,
     this.hidden = false,
     this.verificationLevel = 0,
     this.cooperativeId,
@@ -36,24 +30,24 @@ class Profile {
   final String fullName;
   final List<String> roles; // seller | buyer | trader | admin
   final String barangay;
-  final String? phone;
-  final String? email;
 
   /// What the farm produces (durian, eggs, manure, ...).
   final List<String> products;
   final bool barterWillingness;
   final List<String> preferredTradeResources;
 
-  /// Stored only with explicit consent (RA 10173 commitment in §4.12).
-  final GeoPoint? farmLocation;
-  final String? farmSizeNote;
+  /// The farm point rounded to about 1 km (ProfileContact.approximate),
+  /// saved only with consent item C3. The exact point, the phone number,
+  /// the sign-in email and the device answers live in the private
+  /// contact record (paper Table 3.6), never here.
+  final GeoPoint? approxLocation;
 
-  final String? deviceType;
-  final String? dataPlan;
-  final List<String> photoUrls;
+  /// The number other users may call or text (R13), shown only when the
+  /// owner turns it on in My profile. Written only through
+  /// ProfileRepository.setPublicPhone, never by toMap.
+  final String? publicPhone;
 
   final bool consentGiven;
-  final String? consentUrl; // photo/scan of signed consent form
 
   /// Hidden by the farmer or an admin: the profile and its listings leave
   /// the marketplace, and others see "This profile is unavailable."
@@ -104,18 +98,11 @@ class Profile {
     String? fullName,
     List<String>? roles,
     String? barangay,
-    String? phone,
-    String? email,
     List<String>? products,
     bool? barterWillingness,
     List<String>? preferredTradeResources,
-    GeoPoint? farmLocation,
-    String? farmSizeNote,
-    String? deviceType,
-    String? dataPlan,
-    List<String>? photoUrls,
+    GeoPoint? approxLocation,
     bool? consentGiven,
-    String? consentUrl,
     String? cooperativeId,
   }) {
     return Profile(
@@ -123,19 +110,13 @@ class Profile {
       fullName: fullName ?? this.fullName,
       roles: roles ?? this.roles,
       barangay: barangay ?? this.barangay,
-      phone: phone ?? this.phone,
-      email: email ?? this.email,
       products: products ?? this.products,
       barterWillingness: barterWillingness ?? this.barterWillingness,
       preferredTradeResources:
           preferredTradeResources ?? this.preferredTradeResources,
-      farmLocation: farmLocation ?? this.farmLocation,
-      farmSizeNote: farmSizeNote ?? this.farmSizeNote,
-      deviceType: deviceType ?? this.deviceType,
-      dataPlan: dataPlan ?? this.dataPlan,
-      photoUrls: photoUrls ?? this.photoUrls,
+      approxLocation: approxLocation ?? this.approxLocation,
+      publicPhone: publicPhone,
       consentGiven: consentGiven ?? this.consentGiven,
-      consentUrl: consentUrl ?? this.consentUrl,
       hidden: hidden,
       verificationLevel: verificationLevel,
       cooperativeId: cooperativeId ?? this.cooperativeId,
@@ -153,18 +134,11 @@ class Profile {
         for (final role in AppConstants.allRoles) role: roles.contains(role),
       },
       'barangay': barangay,
-      'phone': phone,
-      'email': email,
       'products': products,
       'barterWillingness': barterWillingness,
       'preferredTradeResources': preferredTradeResources,
-      'farmLocation': farmLocation,
-      'farmSizeNote': farmSizeNote,
-      'deviceType': deviceType,
-      'dataPlan': dataPlan,
-      'photoUrls': photoUrls,
+      'approxLocation': approxLocation,
       'consentGiven': consentGiven,
-      'consentUrl': consentUrl,
       'verificationLevel': verificationLevel,
       'cooperativeId': cooperativeId,
       'createdAt': createdAt == null
@@ -180,19 +154,13 @@ class Profile {
       fullName: (map['fullName'] ?? '') as String,
       roles: _rolesFromMap(map['roles']),
       barangay: (map['barangay'] ?? '') as String,
-      phone: map['phone'] as String?,
-      email: map['email'] as String?,
       products: List<String>.from(map['products'] ?? const []),
       barterWillingness: (map['barterWillingness'] ?? false) as bool,
       preferredTradeResources:
           List<String>.from(map['preferredTradeResources'] ?? const []),
-      farmLocation: map['farmLocation'] as GeoPoint?,
-      farmSizeNote: map['farmSizeNote'] as String?,
-      deviceType: map['deviceType'] as String?,
-      dataPlan: map['dataPlan'] as String?,
-      photoUrls: List<String>.from(map['photoUrls'] ?? const []),
+      approxLocation: map['approxLocation'] as GeoPoint?,
+      publicPhone: map['publicPhone'] as String?,
       consentGiven: (map['consentGiven'] ?? false) as bool,
-      consentUrl: map['consentUrl'] as String?,
       hidden: (map['hidden'] ?? false) == true,
       verificationLevel: _levelFromMap(map['verificationLevel']),
       cooperativeId: map['cooperativeId'] as String?,

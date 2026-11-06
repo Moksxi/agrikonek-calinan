@@ -7,12 +7,20 @@ import '../../../core/widgets/category_style.dart';
 
 final _priceFormat = NumberFormat('#,##0.##');
 
-/// "₱1,250 / sack", "₱80 / kg", or "Barter" when the listing has no price.
+/// "₱1,250 / sack", "₱40–60 / kg" (a range), "Price varies / kg", or
+/// "Barter" when the listing is barter only.
 String listingPriceLabel(Listing listing,
     [AppLanguage language = AppLanguage.english]) {
+  final unit = listing.unit == null ? '' : ' / ${listing.unit}';
+  if (listing.priceVaries) {
+    return tr(language, 'Price varies$unit', 'Mag-agad ang presyo$unit');
+  }
   if (listing.price == null) return tr(language, 'Barter', 'Baylo');
-  final price = '₱${_priceFormat.format(listing.price)}';
-  return listing.unit == null ? price : '$price / ${listing.unit}';
+  final low = _priceFormat.format(listing.price);
+  final price = listing.isPriceRange
+      ? '₱$low–${_priceFormat.format(listing.priceMax)}'
+      : '₱$low';
+  return '$price$unit';
 }
 
 /// One marketplace feed card. Kept image-light (one thumbnail, with a
@@ -59,7 +67,7 @@ class ListingCard extends StatelessWidget {
                     Text(
                       listingPriceLabel(listing, context.language),
                       style: theme.textTheme.titleLarge?.copyWith(
-                        color: listing.price == null
+                        color: !listing.forSale
                             ? theme.colorScheme.tertiary
                             : theme.colorScheme.primary,
                         fontWeight: FontWeight.w700,
@@ -94,6 +102,13 @@ class ListingCard extends StatelessWidget {
                           color: category.background,
                           textColor: category.foreground,
                         ),
+                        if (listing.forSale && !listing.acceptsBids)
+                          _MiniChip(
+                            icon: Icons.sell_outlined,
+                            label: context.tr('Fixed price', 'Pirmi nga presyo'),
+                            color: theme.colorScheme.secondaryContainer,
+                            textColor: theme.colorScheme.onSecondaryContainer,
+                          ),
                         if (barterable)
                           _MiniChip(
                             icon: Icons.swap_horiz,

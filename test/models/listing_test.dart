@@ -1,5 +1,6 @@
 import 'package:agrikonek_calinan/models/listing.dart';
-import 'package:agrikonek_calinan/services/listing_repository.dart';
+import 'package:agrikonek_calinan/core/l10n/app_language.dart';
+import 'package:agrikonek_calinan/features/listings/widgets/listing_card.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -53,52 +54,52 @@ void main() {
     });
   });
 
-  group('ListingRepository.filterByKeyword', () {
-    final listings = [
-      Listing.fromMap('1', {
-        'title': 'Durian (Puyat)',
-        'description': 'Sweet variety',
-        'category': 'Fruits',
-        'ownerName': 'Nelson Alvaro',
-        'ownerBarangay': 'Wangan',
-      }),
-      Listing.fromMap('2', {
-        'title': 'Native eggs',
-        'description': 'Free range',
-        'category': 'Poultry & Eggs',
-        'ownerName': 'Maria Santos',
-        'ownerBarangay': 'Lamanan',
-      }),
-    ];
-
-    test('empty query returns everything', () {
-      expect(ListingRepository.filterByKeyword(listings, ''), hasLength(2));
-      expect(ListingRepository.filterByKeyword(listings, '   '), hasLength(2));
+  group('Listing prices and bids (R5, R6)', () {
+    test('older listings accept bids and have one price', () {
+      final listing = Listing.fromMap('old', {'price': 50, 'modes': ['sale']});
+      expect(listing.acceptsBids, isTrue);
+      expect(listing.priceVaries, isFalse);
+      expect(listing.isPriceRange, isFalse);
+      expect(listing.biddable, isTrue);
     });
 
-    test('matches title case-insensitively', () {
-      final result = ListingRepository.filterByKeyword(listings, 'DURIAN');
-      expect(result, hasLength(1));
-      expect(result.first.listingId, '1');
+    test('a range, "price varies" and the bid setting round-trip', () {
+      final range = Listing.fromMap('r', {
+        'price': 40,
+        'priceMax': 60,
+        'acceptsBids': false,
+        'modes': ['sale'],
+      });
+      expect(range.isPriceRange, isTrue);
+      expect(range.biddable, isFalse);
+      final map = range.toMap();
+      expect(map['priceMax'], 60);
+      expect(map['acceptsBids'], isFalse);
+      expect(map['priceVaries'], isFalse);
+
+      final varies = Listing.fromMap('v', {'priceVaries': true, 'modes': ['sale']});
+      expect(varies.price, isNull);
+      expect(varies.forSale, isTrue);
+      expect(varies.biddable, isTrue);
     });
 
-    test('matches owner name and barangay', () {
-      expect(ListingRepository.filterByKeyword(listings, 'santos'),
-          hasLength(1));
-      expect(ListingRepository.filterByKeyword(listings, 'wangan'),
-          hasLength(1));
+    test('a barter-only listing cannot be bid on', () {
+      final listing = Listing.fromMap('b', {'modes': ['barter']});
+      expect(listing.forSale, isFalse);
+      expect(listing.biddable, isFalse);
     });
 
-    test('matches category and description', () {
-      expect(ListingRepository.filterByKeyword(listings, 'poultry'),
-          hasLength(1));
-      expect(ListingRepository.filterByKeyword(listings, 'free range'),
-          hasLength(1));
-    });
-
-    test('no match returns empty list', () {
+    test('price labels', () {
+      Listing l(Map<String, dynamic> m) => Listing.fromMap('x', m);
+      expect(listingPriceLabel(l({'price': 1250, 'unit': 'sack'})), '₱1,250 / sack');
+      expect(listingPriceLabel(l({'price': 40, 'priceMax': 60, 'unit': 'kg'})),
+          '₱40–60 / kg');
+      expect(listingPriceLabel(l({'priceVaries': true, 'unit': 'pot'})),
+          'Price varies / pot');
       expect(
-          ListingRepository.filterByKeyword(listings, 'carabao'), isEmpty);
+          listingPriceLabel(l({'priceVaries': true}), AppLanguage.cebuano),
+          'Mag-agad ang presyo');
+      expect(listingPriceLabel(l({'modes': ['barter']})), 'Barter');
     });
   });
 }

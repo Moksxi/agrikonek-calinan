@@ -13,6 +13,9 @@ import '../../auth/providers/auth_providers.dart';
 import '../providers/listing_providers.dart';
 import '../../../core/l10n/app_language.dart';
 
+/// How the seller states the price (R5 in Table 5.8).
+enum PriceKind { single, range, varies }
+
 /// Post a product/resource listing (paper workflow 2), or edit one when
 /// [existing] is given. Minimal fields per the HCI commitments; photos
 /// upload best-effort so a failed Storage call never costs the farmer
@@ -35,10 +38,15 @@ class _PostListingScreenState extends ConsumerState<PostListingScreen> {
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _priceController = TextEditingController();
+  final _priceMaxController = TextEditingController();
 
   String? _category;
   String? _unit;
   bool _openToBarter = false;
+  PriceKind _priceKind = PriceKind.single;
+
+  /// R6: sellers who sell only at their stated price turn bids off.
+  bool _acceptsBids = true;
   DateTime? _availableFrom;
   DateTime? _availableTo;
   final List<File> _photos = [];
@@ -62,6 +70,11 @@ class _PostListingScreenState extends ConsumerState<PostListingScreen> {
       _titleController.text = l.title;
       _descriptionController.text = l.description;
       if (l.price != null) _priceController.text = l.price.toString();
+      if (l.priceMax != null) _priceMaxController.text = l.priceMax.toString();
+      _priceKind = l.priceVaries
+          ? PriceKind.varies
+          : (l.isPriceRange ? PriceKind.range : PriceKind.single);
+      _acceptsBids = l.acceptsBids;
       _category = AppConstants.listingCategories.contains(l.category)
           ? l.category
           : null;
@@ -78,6 +91,7 @@ class _PostListingScreenState extends ConsumerState<PostListingScreen> {
     _titleController.dispose();
     _descriptionController.dispose();
     _priceController.dispose();
+    _priceMaxController.dispose();
     super.dispose();
   }
 
@@ -109,9 +123,34 @@ class _PostListingScreenState extends ConsumerState<PostListingScreen> {
     }
   }
 
-  num? get _price {
-    final raw = _priceController.text.trim().replaceAll(',', '');
+  static num? _parse(TextEditingController c) {
+    final raw = c.text.trim().replaceAll(',', '');
     return raw.isEmpty ? null : num.tryParse(raw);
+  }
+
+  /// The single price or the low end of the range; null when the price
+  /// varies or the listing is barter only.
+  num? get _price =>
+      _priceKind == PriceKind.varies ? null : _parse(_priceController);
+
+  num? get _priceMax =>
+      _priceKind == PriceKind.range ? _parse(_priceMaxController) : null;
+
+  /// Whether the listing is for sale for cash at all.
+  bool get _forSale => _priceKind == PriceKind.varies || _price != null;
+
+  String? _amountValidator(String? v, {required bool required}) {
+    final raw = v?.trim().replaceAll(',', '') ?? '';
+    if (raw.isEmpty) {
+      return required
+          ? context.tr('Enter a price', 'Butangi og presyo')
+          : null; // barter-only is valid
+    }
+    final parsed = num.tryParse(raw);
+    if (parsed == null || parsed <= 0) {
+      return context.tr('Enter a valid price', 'Butangi og saktong presyo');
+    }
+    return null;
   }
 
   Future<void> _post() async {
@@ -122,10 +161,19 @@ class _PostListingScreenState extends ConsumerState<PostListingScreen> {
       return;
     }
     final price = _price;
-    if (price == null && !_openToBarter) {
+    final priceMax = _priceMax;
+    final priceVaries = _priceKind == PriceKind.varies;
+    final forSale = _forSale;
+    if (!forSale && !_openToBarter) {
       setState(() => _error = context.tr(
           'Enter a price, or turn on barter for a barter-only listing.',
           'Butangi og presyo, o i-on ang baylo kung baylo lang.'));
+      return;
+    }
+    if (priceMax != null && price != null && priceMax <= price) {
+      setState(() => _error = context.tr(
+          'The highest price must be more than the lowest.',
+          'Ang pinakataas nga presyo kinahanglan mas dako sa pinakaubos.'));
       return;
     }
 
@@ -143,16 +191,17 @@ class _PostListingScreenState extends ConsumerState<PostListingScreen> {
     });
 
     try {
-      // Best-effort upload: empty result = Storage unavailable (Spark
-      // tier / offline) and the listing posts photo-less.
+      // Best-effort upload: photos that fail (usually no signal) are
+      // skipped, and the farmer is told below.
       final newPhotoUrls = await ref
           .read(storageServiceProvider)
           .uploadListingPhotos(ownerUid: profile.userId, files: _photos);
       final photoUrls = [..._existingPhotoUrls, ...newPhotoUrls];
       final modes = [
-        if (price != null) ListingMode.sale,
+        if (forSale) ListingMode.sale,
         if (_openToBarter) ListingMode.barter,
       ];
+      final acceptsBids = forSale && _acceptsBids;
 
       final existing = widget.existing;
       if (existing != null) {
@@ -164,8 +213,11 @@ class _PostListingScreenState extends ConsumerState<PostListingScreen> {
             'title': _titleController.text.trim(),
             'category': _category!,
             'description': _descriptionController.text.trim(),
-            'unit': price == null ? null : _unit,
+            'unit': forSale ? _unit : null,
             'price': price,
+            'priceMax': priceMax,
+            'priceVaries': priceVaries,
+            'acceptsBids': acceptsBids,
             'modes': modes.map((m) => m.name).toList(),
             'photoUrls': photoUrls,
             'availableFrom': _availableFrom == null
@@ -198,8 +250,11 @@ class _PostListingScreenState extends ConsumerState<PostListingScreen> {
         title: _titleController.text.trim(),
         category: _category!,
         description: _descriptionController.text.trim(),
-        unit: price == null ? null : _unit,
+        unit: forSale ? _unit : null,
         price: price,
+        priceMax: priceMax,
+        priceVaries: priceVaries,
+        acceptsBids: acceptsBids,
         modes: modes,
         photoUrls: photoUrls,
         availableFrom: _availableFrom,
@@ -279,52 +334,99 @@ class _PostListingScreenState extends ConsumerState<PostListingScreen> {
                 onChanged: _busy ? null : (v) => setState(() => _category = v),
               ),
               const SizedBox(height: 12),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: TextFormField(
-                      controller: _priceController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true),
-                      decoration: InputDecoration(
-                        labelText: context.tr('Price (₱)', 'Presyo (₱)'),
-                        helperText: context.tr('Leave blank if barter only',
-                            'Ayaw butangi kung baylo lang'),
-                      ),
-                      validator: (v) {
-                        final raw = v?.trim().replaceAll(',', '') ?? '';
-                        if (raw.isEmpty) return null; // barter-only is valid
-                        final parsed = num.tryParse(raw);
-                        if (parsed == null || parsed <= 0) {
-                          return context.tr(
-                              'Enter a valid price', 'Butangi og saktong presyo');
-                        }
-                        return null;
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 2,
-                    child: DropdownButtonFormField<String>(
-                      // Long labels shrink with '...' instead of overflowing.
-                      isExpanded: true,
-                      initialValue: _unit,
-                      decoration: InputDecoration(
-                          labelText: context.tr('Per unit', 'Matag')),
-                      items: AppConstants.listingUnits
-                          .map((u) =>
-                              DropdownMenuItem(value: u, child: Text(u)))
-                          .toList(),
-                      onChanged:
-                          _busy ? null : (v) => setState(() => _unit = v),
-                    ),
-                  ),
+              Text(context.tr('Price', 'Presyo'),
+                  style: theme.textTheme.titleMedium),
+              const SizedBox(height: 8),
+              SegmentedButton<PriceKind>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(
+                      value: PriceKind.single,
+                      label: Text(context.tr('One price', 'Usa ka presyo'))),
+                  ButtonSegment(
+                      value: PriceKind.range,
+                      label: Text(context.tr('Range', 'Gikan-hangtod'))),
+                  ButtonSegment(
+                      value: PriceKind.varies,
+                      label: Text(context.tr('Varies', 'Mag-agad'))),
                 ],
+                selected: {_priceKind},
+                onSelectionChanged: _busy
+                    ? null
+                    : (v) => setState(() => _priceKind = v.first),
               ),
               const SizedBox(height: 12),
+              if (_priceKind == PriceKind.single)
+                TextFormField(
+                  controller: _priceController,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: context.tr('Price (₱)', 'Presyo (₱)'),
+                    helperText: context.tr('Leave blank if barter only',
+                        'Ayaw butangi kung baylo lang'),
+                  ),
+                  validator: (v) => _amountValidator(v, required: false),
+                ),
+              if (_priceKind == PriceKind.range)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _priceController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        decoration: InputDecoration(
+                            labelText: context.tr('From (₱)', 'Gikan (₱)')),
+                        validator: (v) => _amountValidator(v, required: true),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _priceMaxController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        decoration: InputDecoration(
+                            labelText: context.tr('To (₱)', 'Hangtod (₱)')),
+                        validator: (v) => _amountValidator(v, required: true),
+                      ),
+                    ),
+                  ],
+                ),
+              if (_priceKind == PriceKind.varies)
+                Text(
+                  context.tr(
+                      'Buyers will see "Price varies" and can message you '
+                          'or make an offer.',
+                      'Makita sa mamalit ang "Mag-agad ang presyo" ug '
+                          'makapadala sila og mensahe o tanyag.'),
+                  style: theme.textTheme.bodyMedium,
+                ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                // Long labels shrink with '...' instead of overflowing.
+                isExpanded: true,
+                initialValue: _unit,
+                decoration:
+                    InputDecoration(labelText: context.tr('Per unit', 'Matag')),
+                items: AppConstants.listingUnits
+                    .map((u) => DropdownMenuItem(value: u, child: Text(u)))
+                    .toList(),
+                onChanged: _busy ? null : (v) => setState(() => _unit = v),
+              ),
+              const SizedBox(height: 12),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(context.tr('Accept bids', 'Pwede i-bid')),
+                subtitle: Text(context.tr(
+                    'Turn off to sell only at your price',
+                    'I-off kung sa imong presyo ra ibaligya')),
+                value: _acceptsBids,
+                onChanged:
+                    _busy ? null : (v) => setState(() => _acceptsBids = v),
+              ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(context.tr('Open to barter', 'Pwede i-baylo')),

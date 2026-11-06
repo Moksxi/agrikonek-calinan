@@ -5,51 +5,30 @@ import 'package:flutter/foundation.dart';
 
 import '../core/constants/app_constants.dart';
 
-/// Cloud Storage uploads for listing and profile photos.
+/// Cloud Storage uploads for listing photos (Blaze plan).
 ///
-/// GUARDED BY DESIGN: Storage only works once the Firebase project is on
-/// Blaze tier. Every public method here is best-effort — if the bucket is
-/// unreachable (still on Spark, no network, rules deny), the method returns
-/// whatever succeeded instead of throwing, so a farmer can still post a
-/// listing without photos rather than losing the whole form.
+/// Best-effort by design: if an upload fails (no signal, or the rules
+/// refuse the file), the method returns the photos that made it instead
+/// of throwing, so a farmer never loses a filled-in listing form. The
+/// form tells the farmer when some photos did not upload.
+///
+/// Only listing photos are stored. No farm or consent photographs are
+/// taken or uploaded (paper Table 3.14).
 class StorageService {
   StorageService([FirebaseStorage? storage]) : _storage = storage;
 
-  // Lazily resolved so constructing the service never throws, even when
-  // the Storage plugin/bucket is not yet usable.
+  // Lazily resolved so constructing the service never throws.
   final FirebaseStorage? _storage;
 
   FirebaseStorage get _instance => _storage ?? FirebaseStorage.instance;
 
-  /// Uploads listing photos under listings/{ownerUid}/.
-  /// Returns the download URLs of the photos that made it; an empty list
-  /// means Storage is unavailable and the listing should post photo-less.
+  /// Uploads listing photos under listings/{ownerUid}/. Returns the
+  /// download URLs of the photos that made it.
   Future<List<String>> uploadListingPhotos({
     required String ownerUid,
     required List<File> files,
-  }) {
-    return _uploadAll(
-      folder: '${AppConstants.storageListingsFolder}/$ownerUid',
-      files: files,
-    );
-  }
-
-  /// Uploads farm/consent photos captured during researcher profiling
-  /// under profiles/{uid}/.
-  Future<List<String>> uploadProfilePhotos({
-    required String uid,
-    required List<File> files,
-  }) {
-    return _uploadAll(
-      folder: '${AppConstants.storageProfilesFolder}/$uid',
-      files: files,
-    );
-  }
-
-  Future<List<String>> _uploadAll({
-    required String folder,
-    required List<File> files,
   }) async {
+    final folder = '${AppConstants.storageListingsFolder}/$ownerUid';
     final urls = <String>[];
     final stamp = DateTime.now().millisecondsSinceEpoch;
     for (var i = 0; i < files.length; i++) {
@@ -61,10 +40,9 @@ class StorageService {
         );
         urls.add(await ref.getDownloadURL());
       } catch (e) {
-        // One failure means the bucket is effectively down (Spark tier,
-        // offline, rules) — skip the remaining files instead of stalling
-        // the form on each retry.
-        debugPrint('StorageService: upload failed, continuing without '
+        // One failure usually means no signal: skip the remaining files
+        // instead of stalling the form on each one.
+        debugPrint('StorageService: upload failed, posting without the '
             'remaining photos: $e');
         break;
       }

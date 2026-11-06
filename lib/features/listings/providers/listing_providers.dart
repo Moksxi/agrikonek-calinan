@@ -89,7 +89,8 @@ final ownerProfileProvider =
 final listingDistanceKmProvider =
     FutureProvider.family<double?, String>((ref, ownerId) async {
   final owner = await ref.watch(ownerProfileProvider(ownerId).future);
-  final farm = owner?.farmLocation;
+  // The public profile keeps only the farm point rounded to about 1 km.
+  final farm = owner?.approxLocation;
   if (farm == null) return null;
 
   try {

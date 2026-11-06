@@ -76,6 +76,30 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen> {
     }
   }
 
+  /// R13: lets buyers call or text the farmer from a listing. Off by
+  /// default; the number shared is the one the researchers recorded.
+  Future<void> _setSharePhone(Profile profile, bool share) async {
+    final done = share
+        ? context.tr('Buyers can now call or text you from your listings.',
+            'Makatawag o maka-text na ang mamalit gikan sa imong mga baligya.')
+        : context.tr('Your number is no longer shown.',
+            'Dili na makita ang imong numero.');
+    final failed =
+        context.tr('Could not change this', 'Wala kini nausab');
+    setState(() => _saving = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref
+          .read(profileRepositoryProvider)
+          .setPublicPhone(uid: profile.userId, share: share);
+      messenger.showSnackBar(SnackBar(content: Text(done)));
+    } catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text('$failed: $error')));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final profileAsync = ref.watch(currentProfileProvider);
@@ -205,6 +229,26 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen> {
                           'Makita: makita sa uban ang imong mga baligya ug makontak ka nila.')),
                 ),
               ),
+              if (ref.watch(myContactProvider).valueOrNull?.phone
+                  case final phone? when phone.isNotEmpty)
+                Card(
+                  child: SwitchListTile(
+                    value: profile.publicPhone != null,
+                    onChanged: _saving
+                        ? null
+                        : (on) => _setSharePhone(profile, on),
+                    secondary: const Icon(Icons.call_outlined),
+                    title: Text(context.tr('Allow calls and SMS',
+                        'Pwede tawagan o i-text')),
+                    subtitle: Text(profile.publicPhone != null
+                        ? context.tr(
+                            'Buyers see $phone on your listings.',
+                            'Makita sa mamalit ang $phone sa imong mga baligya.')
+                        : context.tr(
+                            'Off: buyers can reach you only by in-app message.',
+                            'Off: sa mensahe ra sa app ka makontak.')),
+                  ),
+                ),
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.translate),

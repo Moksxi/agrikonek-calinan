@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 // The full AgriKonekApp needs Firebase, so this test builds only the
 // sign-in screen, wrapped the same way app.dart wraps every screen.
-// Unit tests live in test/models/ and test/services/.
+// Shared widget-test setup is in test/helpers/test_app.dart.
 void main() {
   testWidgets('the sign-in screen switches between English and Cebuano',
       (tester) async {

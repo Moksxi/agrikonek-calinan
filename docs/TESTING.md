@@ -4,10 +4,24 @@ AgriKonek has four test suites, matching the testing plan in paper §3.11. Run t
 
 | Suite | What it checks | Where | Command (from the project root) |
 |---|---|---|---|
-| Flutter unit and widget tests (§3.11 layers 1–2) | Models, validators, search, negotiation rules, notification wording, listing expiry, passwords, claim fields, the barangay list, the offline notice; widgets: listing card, bid dialog, barter composer, message bubble, sign-in language switch | `test/` | `flutter test` (add `--coverage` for line coverage) |
+| Flutter unit and widget tests (§3.11 layers 1–2) | Models, validators, search, negotiation rules, notification wording, listing expiry, passwords, claim fields, private contact fields, price ranges and the bid setting, the offline notice; widgets: listing card, bid dialog, barter composer, message bubble, sign-in language switch | `test/` | `flutter test` (add `--coverage` for line coverage) |
 | Integration tests (§3.11 layer 3) | Sign-in, profile claiming, posting a listing, placing and accepting a bid, accepting a barter, sending a message, all against the Firebase Emulator Suite | `integration_test/` | see below |
 | Cloud Function tests | Push wording in English and Cebuano, one send per language, dead-token clean-up, and that push and inbox wording match | `functions/test/` | `cd functions; npm test; cd ..` |
 | Security-rule tests | Who may read and write each collection: bids, barters, listings, chat, notifications, hiding, announcements | `firestore-tests/` | see below |
+
+## How `test/` is organized
+
+The folders mirror `lib/`:
+
+| Folder | What is in it |
+|---|---|
+| `test/core/` | Language setting and input validators |
+| `test/models/` | One file per model: how it reads and writes Firestore data and its own rules (state machines, labels) |
+| `test/services/` | The pure logic of the repositories and services: feed search and filtering, negotiation turns, withdrawing, the offline notice, starter passwords |
+| `test/widgets/` | Screens and widgets built on their own, with no Firebase |
+| `test/helpers/` | Shared setup for widget tests (`pumpApp`, `sampleListing`, `FakeUser`); not a test file itself |
+
+A new test goes in the folder that matches the file it tests, named `<file>_test.dart`.
 
 ## Security-rule tests
 
@@ -42,7 +56,9 @@ The first run downloads the emulator (about 60 MB). Every test should pass. A fa
 - **Chat:** a thread's ID must be the two sorted user IDs. Outsiders cannot read or send, and messages cannot be edited.
 - **Profile hiding:** a hidden profile is readable only by its owner and admins. It receives no new bids or messages, and only the owner or an admin can hide it.
 - **Profiles and announcements:** farmers cannot make themselves admin or change their consent record. Only admins can read the announcement history.
-- **Profile claiming:** only the person whose verified phone number matches a prepared profile can read it and claim it, the copy must be identical apart from the claim fields, it can be claimed once, and the copy and the claimed mark must be written together. Owners cannot change their phone number, cooperative or claim fields.
+- **Profile claiming:** only the person whose verified phone number the researchers recorded for a prepared profile (`claimKeys`) can read it and claim it. The copy and its private record must be identical apart from the claim fields, it can be claimed once, and the copy and the claimed mark must be written together. Claim keys cannot be listed or written by farmers. Owners cannot change their cooperative or claim fields.
+- **Private contact record (Table 3.6):** only the owner and researcher-admins can read a profile's phone, email, exact farm point and device answers; the owner cannot change them or put them back on the public profile, and can share for calls and SMS only the number in their own record.
+- **Prices and bids (R5, R6):** a price range needs a higher high end; a listing can say the price varies; nobody can bid on a listing whose seller turned bids off.
 - **Cooperatives:** only researcher-admins can read, add or rename cooperatives and record a farmer's cooperative.
 - **Push tokens:** a user can save a push token only under their own account, with the language set to English or Cebuano.
 
@@ -87,4 +103,4 @@ All six tests should pass. The Emulator UI at http://localhost:4000 shows the ac
 
 ## Storage rules
 
-`storage.rules` is deployed with `firebase deploy --only storage --project kalinan-app`, which needs Cloud Storage, and therefore the Blaze plan. The first deploy asks to let Storage read Firestore (used to recognize researcher-admins); answer yes.
+`storage.rules` lets a signed-in user upload listing photos (images under 2 MB) only into their own folder, and denies everything else; no farm or consent photos are stored. Deploy it with `firebase deploy --only storage --project kalinan-app` (Blaze plan; see `docs/BLAZE_SETUP.md`).

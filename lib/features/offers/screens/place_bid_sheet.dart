@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../listings/widgets/listing_card.dart' show listingPriceLabel;
 import '../../../models/listing.dart';
 import '../../../models/offer.dart';
 import '../../auth/providers/auth_providers.dart';
@@ -159,10 +160,10 @@ class _PlaceBidSheetState extends ConsumerState<PlaceBidSheet> {
                   style: theme.textTheme.titleLarge),
               const SizedBox(height: 4),
               Text(widget.listing.title, style: theme.textTheme.bodyLarge),
-              if (widget.listing.price != null)
+              if (widget.listing.forSale)
                 Text(
-                  '${context.tr('Asking price', 'Presyo nga gipangayo')}: ${pesos(widget.listing.price!)}'
-                  '${widget.listing.unit == null ? '' : ' / ${widget.listing.unit}'}',
+                  '${context.tr('Asking price', 'Presyo nga gipangayo')}: '
+                  '${listingPriceLabel(widget.listing, context.language)}',
                   style: theme.textTheme.bodyMedium,
                 ),
               const SizedBox(height: 16),

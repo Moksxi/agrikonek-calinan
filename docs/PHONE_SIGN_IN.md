@@ -5,16 +5,16 @@ This is the step in paper §3.5.4 where a farmer who joined a separately consent
 ## How it works
 
 1. On the sign-in screen the farmer taps **Use phone number instead**, enters the number and the SMS code.
-2. The new phone account has no profile yet, so the app looks for researcher-prepared profiles whose **mobile number** is the same verified number.
+2. The new phone account has no profile yet, so the app looks up the researcher-prepared profiles recorded under the same verified number. The number is not on the public profile: the researchers' profiling form saves it in the profile's private record and in `claimKeys/{number}`, which only the person who verified that number can read.
 3. The farmer confirms "Is this you?" (or picks one, if family members share the phone).
-4. In one batch, the app copies the prepared profile to the phone account and marks the original as claimed.
+4. In one batch, the app copies the prepared profile and its private record to the phone account and marks the original as claimed.
 5. The profile stays **hidden** until the farmer turns it on in My profile, or a researcher unhides it, as the testing-phase consent allows.
 
-The paper's design does steps 2 to 4 in a Cloud Function. Here the **security rules** check the same conditions instead, so it works on the free Spark plan:
+The paper's design does steps 2 to 4 in a Cloud Function. Here the **security rules** check the same conditions instead:
 
-- the prepared profile's phone number equals the number Firebase verified;
+- the researchers recorded the number Firebase verified for that profile (`claimKeys`);
 - it is not yet claimed and is not a researcher account;
-- the copy is identical to the prepared profile except for the claim fields (nobody can raise their own verification level or roles while claiming);
+- the copy, and the copy of its private record, are identical to the originals except for the claim fields (nobody can raise their own verification level or roles while claiming);
 - the copy and the "claimed" mark are written together.
 
 The original email account of a claimed profile shows "This profile now signs in with a phone number" if anyone signs in to it. Researchers can delete that account in the Firebase console later.
@@ -32,9 +32,10 @@ One phone number is one Firebase account. If two family members share a phone, o
    cd ..
    ```
 
-3. **For testing without SMS:** Authentication → Sign-in method → Phone → *Phone numbers for testing* → add a number and code (for example `+639171112222` / `123456`). Use the same number in the researcher's profiling form. Test numbers need no SMS and work on the Spark plan.
-4. Sending **real SMS** codes may require the Blaze plan, depending on Firebase's current SMS policy. Check the Firebase pricing page before relying on it in the field.
+3. **For testing without SMS:** Authentication → Sign-in method → Phone → *Phone numbers for testing* → add a number and code (for example `+639171112222` / `123456`). Use the same number in the researcher's profiling form. Test numbers send no SMS and cost nothing.
+4. **Real SMS** (Blaze plan): Authentication → Settings → **SMS region policy** → allow the Philippines only. Each SMS sent is billed, so keep using test numbers for development and use real numbers only for the supervised testing phase.
 5. Deploy the updated rules: `firebase deploy --only firestore:rules --project kalinan-app`.
+6. Profiles saved before this version kept the number on the public profile. Run the one-time move once: Researcher home → Profiled Accounts → the lock icon at the top → **MOVE**. Until then, those profiles cannot be claimed.
 
 ## Trying it
 

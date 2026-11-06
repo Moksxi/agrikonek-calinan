@@ -52,8 +52,7 @@
         "node_modules",
         ".git",
         "*.log",
-        "test",
-        "local_relay.js"
+        "test"
       ]
     }
   ]

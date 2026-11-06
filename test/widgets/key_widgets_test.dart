@@ -2,92 +2,34 @@
 // listing cards, the bid dialog, the barter composer and message bubbles.
 // Each is built on its own, with no Firebase connection.
 import 'package:agrikonek_calinan/core/l10n/app_language.dart';
-import 'package:agrikonek_calinan/core/theme/app_theme.dart';
-import 'package:agrikonek_calinan/features/auth/providers/auth_providers.dart';
 import 'package:agrikonek_calinan/features/chat/screens/chat_screen.dart';
 import 'package:agrikonek_calinan/features/listings/widgets/listing_card.dart';
 import 'package:agrikonek_calinan/features/offers/screens/place_bid_sheet.dart';
 import 'package:agrikonek_calinan/features/offers/screens/propose_barter_sheet.dart';
 import 'package:agrikonek_calinan/models/listing.dart';
 import 'package:agrikonek_calinan/models/message.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-/// Stands in for a signed-in Firebase user; only the uid is used.
-class _FakeUser implements User {
-  @override
-  String get uid => 'buyer1';
+import '../helpers/test_app.dart';
 
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
+final _durian = sampleListing();
 
-const _durian = Listing(
-  listingId: 'l1',
-  ownerId: 'seller1',
-  ownerName: 'Ana Cruz',
-  ownerBarangay: 'Wangan',
-  title: 'Durian',
-  category: 'Fruits',
-  price: 120,
-  unit: 'kg',
-  modes: [ListingMode.sale, ListingMode.barter],
-);
-
-const _compost = Listing(
-  listingId: 'l2',
-  ownerId: 'seller1',
-  ownerName: 'Ana Cruz',
-  ownerBarangay: 'Wangan',
+final _compost = sampleListing(
+  id: 'l2',
   title: 'Compost',
   category: 'Compost & By-products',
+  price: null,
+  unit: null,
   modes: [ListingMode.barter],
 );
-
-/// Builds [child] the way the app does: theme, chosen language, and a
-/// provider scope whose signed-in user is [user].
-Future<void> _pump(
-  WidgetTester tester,
-  Widget child, {
-  User? user,
-  AppLanguage language = AppLanguage.english,
-}) async {
-  tester.view.physicalSize = const Size(1080, 2400); // 360 x 800 phone
-  tester.view.devicePixelRatio = 3;
-  addTearDown(tester.view.reset);
-
-  SharedPreferences.setMockInitialValues({});
-  final prefs = await SharedPreferences.getInstance();
-  final container = ProviderContainer(overrides: [
-    sharedPreferencesProvider.overrideWithValue(prefs),
-    authStateProvider.overrideWith((ref) => Stream<User?>.value(user)),
-  ]);
-  addTearDown(container.dispose);
-  // Resolve the signed-in user before the widget reads it.
-  container.listen(authStateProvider, (_, __) {});
-  await container.read(authStateProvider.future);
-
-  await tester.pumpWidget(UncontrolledProviderScope(
-    container: container,
-    child: MaterialApp(
-      theme: AppTheme.light,
-      builder: (context, page) =>
-          LanguageScope(language: language, child: page!),
-      home: Scaffold(body: child),
-    ),
-  ));
-  await tester.pump();
-}
 
 void main() {
   group('Listing card', () {
     testWidgets('shows title, price, seller, category and barter tag',
         (tester) async {
       var tapped = false;
-      await _pump(
+      await pumpApp(
           tester, ListingCard(listing: _durian, onTap: () => tapped = true));
 
       expect(find.text('Durian'), findsOneWidget);
@@ -102,7 +44,7 @@ void main() {
 
     testWidgets('a barter-only listing in Cebuano says Baylo',
         (tester) async {
-      await _pump(tester, ListingCard(listing: _compost, onTap: () {}),
+      await pumpApp(tester, ListingCard(listing: _compost, onTap: () {}),
           language: AppLanguage.cebuano);
 
       expect(find.text('Baylo'), findsOneWidget);
@@ -111,10 +53,38 @@ void main() {
     });
   });
 
+  group('Listing card prices (R5, R6)', () {
+    testWidgets('a price range shows both ends', (tester) async {
+      await pumpApp(tester,
+          ListingCard(listing: sampleListing(price: 40, priceMax: 60), onTap: () {}));
+      expect(find.text('₱40–60 / kg'), findsOneWidget);
+    });
+
+    testWidgets('"price varies" in both languages', (tester) async {
+      final listing = sampleListing(price: null, priceVaries: true);
+      await pumpApp(tester, ListingCard(listing: listing, onTap: () {}));
+      expect(find.text('Price varies / kg'), findsOneWidget);
+
+      await pumpApp(tester, ListingCard(listing: listing, onTap: () {}),
+          language: AppLanguage.cebuano);
+      expect(find.text('Mag-agad ang presyo / kg'), findsOneWidget);
+    });
+
+    testWidgets('a listing with bids turned off says Fixed price',
+        (tester) async {
+      await pumpApp(tester,
+          ListingCard(listing: sampleListing(acceptsBids: false), onTap: () {}));
+      expect(find.text('Fixed price'), findsOneWidget);
+
+      await pumpApp(tester, ListingCard(listing: sampleListing(), onTap: () {}));
+      expect(find.text('Fixed price'), findsNothing);
+    });
+  });
+
   group('Bid dialog', () {
     testWidgets('shows the asking price and refuses an invalid amount',
         (tester) async {
-      await _pump(tester, const PlaceBidSheet(listing: _durian));
+      await pumpApp(tester, PlaceBidSheet(listing: _durian));
       await tester.pumpAndSettle();
 
       expect(find.text('Place a Bid'), findsOneWidget);
@@ -131,8 +101,8 @@ void main() {
 
   group('Barter composer', () {
     testWidgets('starts with the listing as the item wanted', (tester) async {
-      await _pump(tester, const ProposeBarterSheet(listing: _durian),
-          user: _FakeUser());
+      await pumpApp(tester, ProposeBarterSheet(listing: _durian),
+          user: FakeUser());
 
       expect(find.text('Propose a Barter'), findsOneWidget);
       expect(find.text('You give'), findsOneWidget);
@@ -141,8 +111,8 @@ void main() {
     });
 
     testWidgets('asks for something to offer before sending', (tester) async {
-      await _pump(tester, const ProposeBarterSheet(listing: _durian),
-          user: _FakeUser());
+      await pumpApp(tester, ProposeBarterSheet(listing: _durian),
+          user: FakeUser());
 
       await tester.ensureVisible(find.text('SEND PROPOSAL'));
       await tester.tap(find.text('SEND PROPOSAL'));
@@ -158,7 +128,7 @@ void main() {
   group('Message bubble', () {
     testWidgets('my message sits on the right; theirs on the left',
         (tester) async {
-      await _pump(
+      await pumpApp(
         tester,
         Column(children: [
           MessageBubble(

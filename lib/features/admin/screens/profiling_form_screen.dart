@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/validators.dart';
 import '../../../models/profile.dart';
+import '../../../models/profile_contact.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../providers/profiling_providers.dart';
 import 'cooperatives_screen.dart';
@@ -131,27 +132,27 @@ class _ProfilingFormScreenState extends ConsumerState<ProfilingFormScreen> {
         fullName: _nameController.text.trim(),
         roles: _roles.toList(),
         barangay: _barangay!,
-        phone: Validators.toE164Ph(_phoneController.text),
         products: _splitList(_productsController.text),
         barterWillingness: _barterWilling,
         preferredTradeResources: _splitList(_tradeResourcesController.text),
-        farmSizeNote: _farmSizeController.text.trim().isEmpty
-            ? null
-            : _farmSizeController.text.trim(),
-        deviceType: _deviceController.text.trim().isEmpty
-            ? null
-            : _deviceController.text.trim(),
-        dataPlan: _dataPlanController.text.trim().isEmpty
-            ? null
-            : _dataPlanController.text.trim(),
         consentGiven: _consentGiven,
         cooperativeId: _cooperativeConsent ? _cooperativeId : null,
+      );
+      String? optional(TextEditingController c) =>
+          c.text.trim().isEmpty ? null : c.text.trim();
+      // Kept in the private record, never on the public profile.
+      final contact = ProfileContact(
+        phone: Validators.toE164Ph(_phoneController.text),
+        farmSizeNote: optional(_farmSizeController),
+        deviceType: optional(_deviceController),
+        dataPlan: optional(_dataPlanController),
       );
 
       final result =
           await ref.read(profilingControllerProvider).saveNewFarmer(
                 draft: draft,
                 email: _emailController.text.trim(),
+                contact: contact,
                 farmLocation: _locationConsent ? _farmLocation : null,
                 verificationLevel: _verificationLevel,
               );

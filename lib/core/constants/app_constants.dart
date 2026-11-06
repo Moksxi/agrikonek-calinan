@@ -14,6 +14,16 @@ class AppConstants {
   static const colAnnouncements = 'announcements';
   static const colCooperatives = 'cooperatives';
 
+  /// The private part of each profile: profiles/{uid}/private/contact
+  /// (phone, sign-in email, exact farm point, device answers; Table 3.6).
+  static const subPrivate = 'private';
+  static const docContact = 'contact';
+
+  /// claimKeys/{+639...}: which prepared profiles carry that number.
+  /// Readable only by the person whose verified phone it is, so profile
+  /// claiming works without the number being on the public profile.
+  static const colClaimKeys = 'claimKeys';
+
   /// IDs of hidden profiles. Readable by every signed-in user so the app
   /// can filter the marketplace, while the hidden profiles themselves
   /// are readable only by their owner and admins.
@@ -83,17 +93,18 @@ class AppConstants {
     'bundle',
     'head',
     'liter',
+    'pot', // ornamental plants and seedlings (Table 5.2)
   ];
 
   /// Photo cap per listing — keeps uploads cheap on rural data plans
-  /// and Storage usage well inside the free-tier budget.
+  /// and Storage usage within the no-cost quota of the Blaze plan.
   static const maxListingPhotos = 4;
 
   /// Marketplace feed page size. The pilot cohort is small (~dozens of
   /// listings) so one capped query keeps Firestore reads predictable.
   static const feedQueryLimit = 100;
 
-  /// Cloud Storage folder roots.
+  /// Cloud Storage folder for listing photos. No farm or consent photos
+  /// are stored (Table 3.14), so there is no profile folder.
   static const storageListingsFolder = 'listings';
-  static const storageProfilesFolder = 'profiles';
 }

@@ -6,7 +6,7 @@ import '../models/app_notification.dart';
 
 /// Saves researcher announcements and fans them out as one 'admin'
 /// notification per recipient. Each notification then gets its phone
-/// push from the Cloud Function (or the laptop relay on Spark).
+/// push from the sendPushOnNotification Cloud Function.
 class AnnouncementRepository {
   AnnouncementRepository(this._db);
 

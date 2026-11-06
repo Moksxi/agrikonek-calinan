@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../models/profile.dart';
+import '../../../models/profile_contact.dart';
 import '../../../services/admin_account_service.dart';
 import '../../auth/providers/auth_providers.dart';
 
@@ -32,7 +33,9 @@ class ProfilingResult {
 /// Orchestrates the full profiling save (paper §3.5.4):
 /// 1. create the login on the secondary app (admin stays signed in);
 ///    the credentials stay with the researchers during Phase 2
-/// 2. write the profile HIDDEN, with its verification level (Table 3.4)
+/// 2. write the profile HIDDEN, with its verification level (Table 3.4),
+///    and its private contact record (phone, email, exact farm point,
+///    device answers), which other users can never read (Table 3.6)
 /// No farm photographs are taken (Table 3.14). If step 2 fails, the new
 /// login is deleted again so the researcher can retry with the same email.
 final profilingControllerProvider =
@@ -45,6 +48,7 @@ class ProfilingController {
   Future<ProfilingResult> saveNewFarmer({
     required Profile draft,
     required String email,
+    ProfileContact contact = const ProfileContact(),
     String? starterPassword,
     GeoPoint? farmLocation,
     int verificationLevel = Profile.levelVisited,
@@ -72,20 +76,25 @@ class ProfilingController {
         fullName: draft.fullName,
         roles: draft.roles,
         barangay: draft.barangay,
-        phone: draft.phone,
-        email: email,
         products: draft.products,
         barterWillingness: draft.barterWillingness,
         preferredTradeResources: draft.preferredTradeResources,
-        farmLocation: farmLocation,
-        farmSizeNote: draft.farmSizeNote,
-        deviceType: draft.deviceType,
-        dataPlan: draft.dataPlan,
         consentGiven: draft.consentGiven,
         verificationLevel: verificationLevel,
         cooperativeId: draft.cooperativeId,
       );
-      await repo.createPreparedProfile(profile, byUid: adminUid);
+      await repo.createPreparedProfile(
+        profile,
+        contact: ProfileContact(
+          phone: contact.phone,
+          email: email,
+          farmLocation: farmLocation,
+          farmSizeNote: contact.farmSizeNote,
+          deviceType: contact.deviceType,
+          dataPlan: contact.dataPlan,
+        ),
+        byUid: adminUid,
+      );
     } catch (_) {
       // No profile, so no login either: keeps the email reusable.
       try {

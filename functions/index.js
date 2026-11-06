@@ -7,8 +7,7 @@
 // in-app inbox still works if a push is lost.
 //
 // Requires the Blaze plan (Cloud Functions cannot be deployed on Spark).
-// While the project is on Spark, local_relay.js runs the same logic from
-// a laptop for testing.
+// Deploy with: firebase deploy --only functions --project kalinan-app
 
 "use strict";
 

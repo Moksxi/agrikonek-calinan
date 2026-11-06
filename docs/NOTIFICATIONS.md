@@ -45,18 +45,17 @@ The record is always saved before the push is sent. If a push is lost (no signal
 | `lib/services/announcement_repository.dart` | Saves each announcement and writes one `admin` notification per recipient |
 | `lib/features/profile/` | My profile screen with the hide switch, hidden-ID list, "This profile is unavailable." banner |
 | `functions/index.js` | Cloud Function that sends the push (Blaze) |
-| `functions/push_sender.js` | The send logic itself, shared by the function and the relay |
-| `functions/local_relay.js` | Laptop stand-in for the function while on Spark (testing only) |
+| `functions/push_sender.js` | The send logic itself, unit-tested in `functions/test/` |
 | `firestore.rules` | Who may create, read and mark notifications; who may save device tokens |
 | `android/.../MainActivity.kt` | Creates the "Bids and barters" Android notification channel |
 
 ## 3. Deploy (once, by the Firebase project owner)
 
-Cloud Functions need the **Blaze** plan. Confirm it is active and the budget alert is set before deploying.
+Cloud Functions need the **Blaze** plan, which is now active. Set the budget alert first (see `docs/BLAZE_SETUP.md`).
 
 1. Install Node.js 22 LTS and the Firebase CLI: `npm install -g firebase-tools`, then `firebase login`.
 2. Check the Firestore location: Firebase console → Firestore Database. If it is **not** `asia-southeast1`, change the `region` in `functions/index.js` to match.
-3. Deploy to the same project the app uses. On the `firebase-kalinan-testing` branch the app connects to `kalinan-app` (see `lib/firebase_options.dart`), but `.firebaserc` still defaults to `agrikonek-calinan`. A deploy to the wrong project does nothing for the app. From the project folder:
+3. Deploy to the same project the app uses, `kalinan-app` (see `lib/firebase_options.dart`; `.firebaserc` now defaults to it too). From the project folder:
 
 ```powershell
 cd functions
@@ -70,27 +69,6 @@ firebase deploy --only firestore:rules,functions --project kalinan-app
 
 Deploy the rules and the app update together. The new rules reject notification records without `senderId`, so an older app build's notifications would be refused (the bid itself still saves).
 
-## 3b. Testing on Spark: the laptop relay
-
-While the project stays on Spark, the Cloud Function cannot be deployed. `functions/local_relay.js` does its job from a laptop instead: it watches the live project's notifications and sends each push, using the same `push_sender.js` code. Pushes only go out while the relay window stays open.
-
-One-time setup:
-
-1. Firebase console → Project settings (gear) → **Service accounts** → **Generate new private key**. This downloads a JSON key.
-2. Move it **outside** the project folder, for example `C:\Users\Aaron\firebase-keys\kalinan-app.json`. The relay refuses to start if the key is inside the project. Never commit, upload or share this file: it gives full admin access to the project.
-
-Each test session (PowerShell):
-
-```powershell
-cd functions
-$env:GOOGLE_APPLICATION_CREDENTIALS = "C:\Users\Aaron\firebase-keys\kalinan-app.json"
-npm run relay -- kalinan-app
-```
-
-Leave that window open, then run the test in section 4. Each new record gets `pushStatus` and a "Push processed" line in the relay window (use that window instead of the Functions logs in step 7). Press Ctrl+C to stop.
-
-When testing is finished, delete the key: Google Cloud console → IAM & Admin → Service accounts → the `firebase-adminsdk` account → Keys → delete it.
-
 ## 4. Test on two phones (or one phone and one emulator with Google Play)
 
 Use test accounts only. A is the seller, B is the buyer.
@@ -101,13 +79,13 @@ Use test accounts only. A is the seller, B is the buyer.
 4. **App open:** keep A on the Market screen. On B, counter. A sees a snackbar and the bell count goes up.
 5. **Inbox:** on A, open the bell. The newest item is on top and bold. Tap it: it opens and turns normal. Try "mark all read".
 6. **Barter:** repeat step 3 with a barter proposal.
-7. **Evidence:** in Firestore, each record now has `pushStatus: "sent"`. In Firebase console → Functions → Logs (or the relay window on Spark), there is a "Push processed" line per record. Screenshot both for the paper.
+7. **Evidence:** in Firestore, each record now has `pushStatus: "sent"`. In Firebase console → Functions → Logs, there is a "Push processed" line per record. Screenshot both for the paper.
 8. **Sign-out:** sign out on A. Its token document disappears. A new bid now gives `pushStatus: "no_device"` and no push.
 9. **Rules:** in the Firestore Rules Playground, try creating a notification as a user who is not part of the offer. It must be denied.
 
 ## 4b. Test chat
 
-Use the same two accounts, with the relay running on Spark.
+Use the same two accounts.
 
 1. **Start a chat:** on B (buyer), open A's listing and tap **Message / Mensahe**. The chat opens with "About: <listing>" at the top.
 2. **Send:** B types a message and sends. It appears at once, then its time replaces "Sending...".
@@ -119,7 +97,7 @@ Use the same two accounts, with the relay running on Spark.
 
 ## 4c. Test announcements
 
-Use a researcher-admin account and at least one farmer account, with the relay running on Spark.
+Use a researcher-admin account and at least one farmer account.
 
 1. **Compose:** as the admin, open **Announcements** on the Researcher screen, tap **New**, and write a title and message.
 2. **Audience:** try **Everyone**, then **Barangay** (pick the farmer's barangay), then **Choose**. The line under the options shows how many people it will reach. Admin accounts are never counted.

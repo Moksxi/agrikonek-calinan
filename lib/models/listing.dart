@@ -19,6 +19,9 @@ class Listing {
     this.description = '',
     this.unit,
     this.price,
+    this.priceMax,
+    this.priceVaries = false,
+    this.acceptsBids = true,
     this.modes = const [ListingMode.sale],
     this.photoUrls = const [],
     this.availableFrom,
@@ -35,13 +38,36 @@ class Listing {
   final String category;
   final String description;
   final String? unit; // kg, tray, sack...
-  final num? price; // PHP; null when barter-only
+  /// PHP per unit: the single price, or the low end of a range. Null
+  /// for a barter-only listing or when the price varies.
+  final num? price;
+
+  /// The high end of a price range ("₱40–60 / kg"), or null (R5).
+  final num? priceMax;
+
+  /// "Price varies, ask the farmer" instead of a figure (R5).
+  final bool priceVaries;
+
+  /// Whether buyers may place bids (R6). A seller who sells only at the
+  /// stated price turns this off; the security rules then refuse bids.
+  final bool acceptsBids;
   final List<ListingMode> modes;
   final List<String> photoUrls;
   final DateTime? availableFrom;
   final DateTime? availableTo;
   final ListingStatus status;
   final DateTime? createdAt;
+
+  /// For sale for cash (with a price, a range, or "price varies").
+  bool get forSale => modes.contains(ListingMode.sale);
+
+  bool get forBarter => modes.contains(ListingMode.barter);
+
+  /// Buyers see "Place a Bid" only on listings for sale that accept bids.
+  bool get biddable => forSale && acceptsBids;
+
+  bool get isPriceRange =>
+      price != null && priceMax != null && priceMax! > price!;
 
   Map<String, dynamic> toMap() {
     return {
@@ -53,6 +79,9 @@ class Listing {
       'description': description,
       'unit': unit,
       'price': price,
+      'priceMax': priceMax,
+      'priceVaries': priceVaries,
+      'acceptsBids': acceptsBids,
       'modes': modes.map((m) => m.name).toList(),
       'photoUrls': photoUrls,
       'availableFrom':
@@ -77,6 +106,9 @@ class Listing {
       description: (map['description'] ?? '') as String,
       unit: map['unit'] as String?,
       price: map['price'] as num?,
+      priceMax: map['priceMax'] as num?,
+      priceVaries: map['priceVaries'] == true,
+      acceptsBids: map['acceptsBids'] != false, // older listings: yes
       modes: (map['modes'] as List?)
               ?.map((m) => ListingMode.values.firstWhere(
                     (v) => v.name == m,

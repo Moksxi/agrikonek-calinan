@@ -47,6 +47,46 @@ class ProfileListScreen extends ConsumerWidget {
     }
   }
 
+  /// One-time move of phone numbers, emails, exact farm points and device
+  /// answers off the public profiles of accounts saved before the private
+  /// record existed (paper Table 3.6). Safe to run again: profiles already
+  /// moved are skipped.
+  Future<void> _moveContacts(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Move contact details?'),
+        content: const Text(
+            'Phone numbers, sign-in emails, exact farm locations and device '
+            'answers are moved from every public profile to a private '
+            'record that only the owner and researcher-admins can read. '
+            'Only the farm area rounded to about 1 km stays on the profile.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('CANCEL')),
+          FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('MOVE')),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final moved =
+          await ref.read(profileRepositoryProvider).moveContactsToPrivate();
+      messenger.showSnackBar(SnackBar(
+          content: Text(moved == 0
+              ? 'Nothing to move: every profile is already up to date.'
+              : 'Moved the contact details of $moved '
+                  '${moved == 1 ? 'profile' : 'profiles'}.')));
+    } catch (error) {
+      messenger.showSnackBar(
+          SnackBar(content: Text('Could not move contact details: $error')));
+    }
+  }
+
   static const _pickCooperative = -1;
   static const _noCooperative = '';
 
@@ -134,7 +174,15 @@ class ProfileListScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-          title: Text(context.tr('Profiled Accounts', 'Mga na-profile'))),
+        title: Text(context.tr('Profiled Accounts', 'Mga na-profile')),
+        actions: [
+          IconButton(
+            tooltip: 'Move contact details to private records',
+            icon: const Icon(Icons.lock_person_outlined),
+            onPressed: () => _moveContacts(context, ref),
+          ),
+        ],
+      ),
       body: profilesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Could not load profiles:\n$e')),
@@ -156,7 +204,7 @@ class ProfileListScreen extends ConsumerWidget {
                 title: Text(p.hidden ? '${p.fullName} (hidden)' : p.fullName),
                 subtitle: Text(
                     '${p.barangay} • ${p.roles.join(", ")}\n'
-                    '${p.isAdmin ? 'Researcher-admin' : (p.verificationLabelFor(context.language) ?? 'Verification level not recorded')}'
+                    '${p.isAdmin ? 'Researcher-admin' : (p.verificationLabelFor(context.language) ?? 'Verification level not recorded (tap to set)')}'
                     '${p.cooperativeId == null ? '' : '\nCooperative: ${cooperativeNames[p.cooperativeId] ?? 'unknown'}'}'
                     '${p.isClaimed ? '\nMoved to a phone sign-in' : ''}'
                     '${p.claimedFrom != null ? '\nSigns in by phone (claimed)' : ''}'

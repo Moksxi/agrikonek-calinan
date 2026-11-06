@@ -27,11 +27,17 @@ service cloud.firestore {
     }
 
     // ---- profiles ------------------------------------------------------
-    // Read: any signed-in user (marketplace needs names/barangays), except
-    // that a hidden profile is readable only by its owner, admins, and
-    // the phone-verified person whose number it carries (so that person
-    // can find and claim it). resource == null keeps "no profile yet"
-    // readable for the sign-in flow.
+    // The public profile holds what the marketplace shows: name, barangay,
+    // roles, products, verification level, the farm area rounded to about
+    // 1 km, and a contact number only if the owner chose to share it.
+    // Phone, sign-in email, the exact farm point and the device answers
+    // are in profiles/{uid}/private/contact (paper Table 3.6).
+    //
+    // Read: any signed-in user, except that a hidden profile is readable
+    // only by its owner, admins, and the phone-verified person whose
+    // number the researchers recorded for it (so that person can find and
+    // claim it). resource == null keeps "no profile yet" readable for the
+    // sign-in flow.
     // Create/full update: admin only (researcher-led profiling), plus the
     // profile claim below. Owners may update only their own
     // non-privileged fields, which include hiding or unhiding themselves.
@@ -39,19 +45,35 @@ service cloud.firestore {
       return request.auth.token.get('phone_number', '');
     }
 
+    function claimKeyPath(phone) {
+      return /databases/$(database)/documents/claimKeys/$(phone);
+    }
+
+    function contactPath(uid) {
+      return /databases/$(database)/documents/profiles/$(uid)/private/contact;
+    }
+
+    // The researchers recorded the signed-in user's verified number for
+    // this prepared profile.
+    function claimKeyHas(profileId) {
+      let p = verifiedPhone();
+      return p != ''
+        && exists(claimKeyPath(p))
+        && profileId in get(claimKeyPath(p)).data.profileIds;
+    }
+
     // Profile claiming (paper §3.5.4), checked here instead of in a Cloud
     // Function. A phone-verified user copies the researcher-prepared
-    // profile with the same number to their own account. The copy must be
-    // identical apart from the claim fields, and the prepared profile must
-    // be marked claimed by them in the same batch.
+    // profile recorded under the same number to their own account. The
+    // copy must be identical apart from the claim fields, and the prepared
+    // profile must be marked claimed by them in the same batch.
     function isValidClaim(userId) {
       let src = request.resource.data.get('claimedFrom', '');
       let prepared = get(profilePath(src)).data;
       return isOwner(userId)
-        && verifiedPhone() != ''
         && src is string && src != '' && src != userId
         && exists(profilePath(src))
-        && prepared.get('phone', '') == verifiedPhone()
+        && claimKeyHas(src)
         && prepared.get('claimedBy', null) == null
         && prepared.roles.get('admin', false) != true
         && request.resource.data.diff(prepared).affectedKeys()
@@ -64,8 +86,7 @@ service cloud.firestore {
     function isClaimMark(userId) {
       return isSignedIn()
         && request.auth.uid != userId
-        && verifiedPhone() != ''
-        && resource.data.get('phone', '') == verifiedPhone()
+        && claimKeyHas(userId)
         && resource.data.get('claimedBy', null) == null
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['claimedBy', 'claimedAt'])
@@ -74,14 +95,22 @@ service cloud.firestore {
         && getAfter(profilePath(request.auth.uid)).data.get('claimedFrom', '') == userId;
     }
 
+    // R13: the owner may share, or stop sharing, the number in their own
+    // private record, and no other number.
+    function validPublicPhone(userId) {
+      let phone = request.resource.data.get('publicPhone', null);
+      return phone == null
+        || (exists(contactPath(userId))
+            && phone == get(contactPath(userId)).data.get('phone', ''));
+    }
+
     match /profiles/{userId} {
       allow read: if isSignedIn()
         && (resource == null
             || resource.data.get('hidden', false) != true
             || isOwner(userId)
             || isAdmin()
-            || (verifiedPhone() != ''
-                && resource.data.phone == verifiedPhone()));
+            || claimKeyHas(userId));
       allow create: if isAdmin() || isValidClaim(userId);
       allow delete: if isAdmin();
       allow update: if isAdmin()
@@ -90,9 +119,51 @@ service cloud.firestore {
             && !request.resource.data.diff(resource.data)
                  .affectedKeys().hasAny(['roles', 'createdAt', 'consentUrl',
                                          'consentGiven', 'verificationLevel',
-                                         'phone', 'cooperativeId',
+                                         'cooperativeId', 'approxLocation',
                                          'claimedBy', 'claimedFrom',
-                                         'claimedAt']));
+                                         'claimedAt',
+                                         // private fields never go public
+                                         'phone', 'email', 'farmLocation',
+                                         'farmSizeNote', 'deviceType',
+                                         'dataPlan'])
+            && validPublicPhone(userId));
+
+      // The private contact record. Researchers write it at profiling; a
+      // claimer copies the prepared record unchanged to their own account
+      // in the claim batch. Nobody else can read it.
+      match /private/{docId} {
+        allow read: if isSignedIn() && docId == 'contact'
+          && (isOwner(userId)
+              || isAdmin()
+              || (verifiedPhone() != ''
+                  && resource.data.get('phone', '') == verifiedPhone()));
+        allow create: if isAdmin() || isValidContactClaim(userId, docId);
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    function isValidContactClaim(userId, docId) {
+      let src = getAfter(profilePath(userId)).data.get('claimedFrom', '');
+      return docId == 'contact'
+        && isOwner(userId)
+        && verifiedPhone() != ''
+        && src is string && src != ''
+        && request.resource.data.get('phone', '') == verifiedPhone()
+        && exists(contactPath(src))
+        && request.resource.data == get(contactPath(src)).data;
+    }
+
+    // ---- claim keys -----------------------------------------------------
+    // claimKeys/{+639...} lists the prepared profiles recorded under that
+    // number. Only the person who verified that number can read it, one
+    // document at a time; researchers write it.
+    match /claimKeys/{phone} {
+      allow get: if isSignedIn() && (isAdmin() || verifiedPhone() == phone);
+      allow list: if isAdmin();
+      allow write: if isAdmin()
+        && (request.resource == null
+            || (request.resource.data.keys().hasOnly(['profileIds'])
+                && request.resource.data.profileIds is list));
     }
 
     // ---- cooperatives --------------------------------------------------
@@ -124,6 +195,13 @@ service cloud.firestore {
       return d.title is string && d.title.size() > 0 && d.title.size() <= 120
         && d.category is string
         && (d.price == null || ((d.price is int || d.price is float) && d.price >= 0))
+        // R5: a price range needs a low end and a higher high end.
+        && (d.get('priceMax', null) == null
+            || ((d.priceMax is int || d.priceMax is float)
+                && d.price != null && d.priceMax > d.price))
+        && d.get('priceVaries', false) is bool
+        // R6: whether buyers may bid.
+        && d.get('acceptsBids', true) is bool
         && d.modes is list && d.modes.size() > 0
         && d.photoUrls is list && d.photoUrls.size() <= 4
         && d.status in ['active', 'closed'];
@@ -209,6 +287,8 @@ service cloud.firestore {
         && request.resource.data.sellerId
              == get(listingPath(request.resource.data.listingId)).data.ownerId
         && get(listingPath(request.resource.data.listingId)).data.status == 'active'
+        // R6: no bids on a listing whose seller turned bids off.
+        && get(listingPath(request.resource.data.listingId)).data.get('acceptsBids', true) != false
         && request.resource.data.sellerId != request.auth.uid
         && !isHidden(request.resource.data.sellerId)
         && request.resource.data.status == 'pending'

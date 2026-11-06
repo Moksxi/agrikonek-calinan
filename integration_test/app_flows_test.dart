@@ -23,6 +23,7 @@ import 'package:agrikonek_calinan/models/conversation.dart';
 import 'package:agrikonek_calinan/models/listing.dart';
 import 'package:agrikonek_calinan/models/offer.dart';
 import 'package:agrikonek_calinan/models/profile.dart';
+import 'package:agrikonek_calinan/models/profile_contact.dart';
 import 'package:agrikonek_calinan/services/admin_account_service.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -148,12 +149,11 @@ Future<String> _signInWithPhone(String phone) async {
   return uid;
 }
 
-Profile _draft(String name, String barangay, {String? phone}) => Profile(
+Profile _draft(String name, String barangay) => Profile(
       userId: '',
       fullName: name,
       roles: const ['seller', 'buyer'],
       barangay: barangay,
-      phone: phone,
       consentGiven: true,
     );
 
@@ -247,8 +247,9 @@ void main() {
     await _signIn(_adminEmail);
     final prepared = await container.read(profilingControllerProvider)
         .saveNewFarmer(
-            draft: _draft('Carla Santos', 'Biao Joaquin', phone: _farmerPhone),
+            draft: _draft('Carla Santos', 'Biao Joaquin'),
             email: 'carla@agrikonek.test',
+            contact: const ProfileContact(phone: _farmerPhone),
             starterPassword: _password);
 
     final phoneUid = await _signInWithPhone(_farmerPhone);
@@ -263,6 +264,9 @@ void main() {
     expect(mine?.fullName, 'Carla Santos');
     expect(mine?.claimedFrom, prepared.uid);
     expect(mine?.hidden, isTrue, reason: 'stays hidden until shown');
+    // The private record came along; the number is not on the profile.
+    expect((await repo.getContact(phoneUid))?.phone, _farmerPhone);
+    expect(mine?.publicPhone, isNull);
     final original = await repo.getProfile(prepared.uid);
     expect(original?.claimedBy, phoneUid);
     // The claimed profile is no longer offered to anyone.
